@@ -1,0 +1,67 @@
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    container_name: shopassist-ollama
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - shopassist-ollama-models:/root/.ollama
+    healthcheck:
+      # `ollama list` talks to the local server over the same loopback the
+      # CLI always uses — cheap, no network hop, good enough to know the
+      # server itself is accepting requests.
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          # Capstone-sized default. Raise this (or drop the limit entirely)
+          # once this runs on real production hardware — see the README's
+          # "Choosing a model" and "Scaling to production" sections.
+          memory: ${OLLAMA_MEMORY_LIMIT:-6g}
+      # Uncomment for GPU acceleration in production — needs the NVIDIA
+      # Container Toolkit installed on the host first:
+      # resources:
+      #   reservations:
+      #     devices:
+      #       - driver: nvidia
+      #         count: all
+      #         capabilities: [gpu]
+    networks:
+      - shopassist-model-network
+
+  # One-shot job: waits for `ollama` to be healthy, pulls whatever's listed
+  # in config/models.yaml, then exits. Re-runs (fast — already-pulled
+  # models are skipped) every time you `docker compose up`.
+  model-bootstrap:
+    build:
+      context: ./scripts
+    container_name: shopassist-model-bootstrap
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODELS_CONFIG: /app/config/models.yaml
+    volumes:
+      - ./config:/app/config:ro
+    networks:
+      - shopassist-model-network
+    restart: "no"
+
+networks:
+  # Local to this compose file by default so `docker compose up` works
+  # standalone. To let shopassist's own containers reach this service by
+  # name instead of localhost, add this same network (marked
+  # `external: true` on the other side) to that project's compose file —
+  # see the README's "Connecting shopassist to this service" section.
+  shopassist-model-network:
+    name: shopassist-model-network
+
+volumes:
+  shopassist-ollama-models:
+    name: shopassist-ollama-models

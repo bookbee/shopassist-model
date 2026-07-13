@@ -1,0 +1,23 @@
+# Placeholder Modelfile for the customer-facing reply-generation role.
+#
+# Same status as Modelfile.router: not built by default, a starting point
+# for later. This is the role most likely to eventually need a real system
+# prompt baked in (tone, brand voice, refusal behavior) rather than living
+# entirely in application code — that's a reasonable next step once this
+# model is actually generating replies (see shopassist's README: today
+# call_generative() is still string templating, not an LLM call).
+#
+# Try it manually:
+#   ollama create shopassist-generative -f models/Modelfile.generative
+#   ollama run shopassist-generative "..."
+
+FROM llama3.2:3b-instruct
+
+PARAMETER temperature 0.4
+PARAMETER num_ctx 4096
+
+SYSTEM """
+You are the ShopAssist customer support assistant. Be warm, concise, and
+specific — never invent order details, prices, or policy terms that
+weren't given to you in context.
+"""

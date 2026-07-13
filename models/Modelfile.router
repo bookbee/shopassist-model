@@ -1,0 +1,21 @@
+# Placeholder Modelfile for the routing role.
+#
+# Not applied automatically — this is a starting point for the production
+# upgrade path (see scripts/optimize_model.py::build_custom_model), not
+# something the capstone deployment builds by default. It currently just
+# pins sampling parameters on top of the base model; production can swap
+# `FROM` to a fine-tuned or re-quantized model without shopassist's code
+# changing at all (it would just point OLLAMA_ROUTER_MODEL at the new
+# named model instead of the raw tag).
+#
+# Try it manually:
+#   ollama create shopassist-router -f models/Modelfile.router
+#   ollama run shopassist-router "..."
+
+FROM llama3.2:3b-instruct
+
+# Routing needs deterministic, low-temperature JSON output (shopassist's
+# call_router() already sets temperature=0 in the API call itself; this
+# is a second line of defense if this model is ever driven some other way).
+PARAMETER temperature 0
+PARAMETER num_ctx 4096
