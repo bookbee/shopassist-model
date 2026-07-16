@@ -8,6 +8,6 @@
 # touching shopassist's OLLAMA_EMBEDDING_MODEL value.
 #
 # Try it manually:
-#   ollama create shopassist-embedding -f models/Modelfile.embedding
+#   ollama create shopassist-embedding -f ollama/Modelfile.embedding
 
 FROM nomic-embed-text

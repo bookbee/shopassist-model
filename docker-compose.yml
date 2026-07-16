@@ -21,7 +21,7 @@ services:
         limits:
           # Capstone-sized default. Raise this (or drop the limit entirely)
           # once this runs on real production hardware — see the README's
-          # "Choosing a model" and "Scaling to production" sections.
+          # "Choosing a chat model" and "Scaling to production" sections.
           memory: ${OLLAMA_MEMORY_LIMIT:-6g}
       # Uncomment for GPU acceleration in production — needs the NVIDIA
       # Container Toolkit installed on the host first:
@@ -35,23 +35,82 @@ services:
       - shopassist-model-network
 
   # One-shot job: waits for `ollama` to be healthy, pulls whatever's listed
-  # in config/models.yaml, then exits. Re-runs (fast — already-pulled
+  # in config/ollama.yaml, then exits. Re-runs (fast — already-pulled
   # models are skipped) every time you `docker compose up`.
-  model-bootstrap:
+  ollama-bootstrap:
     build:
-      context: ./scripts
-    container_name: shopassist-model-bootstrap
+      context: ./ollama
+    container_name: shopassist-ollama-bootstrap
     depends_on:
       ollama:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-      MODELS_CONFIG: /app/config/models.yaml
+      OLLAMA_CONFIG: /app/config/ollama.yaml
     volumes:
       - ./config:/app/config:ro
     networks:
       - shopassist-model-network
     restart: "no"
+
+  # One-shot job: downloads the encoder-family (BERT-style) classification
+  # models listed in config/classifiers.yaml into a shared Hugging Face
+  # cache volume, then exits. Split from `classifier` below for the same
+  # reason `ollama-bootstrap` is split from `ollama` — a slow first-time
+  # download shouldn't block (or be conflated with) the server's own
+  # health check.
+  classifier-bootstrap:
+    build:
+      context: ./classifier
+    container_name: shopassist-classifier-bootstrap
+    environment:
+      CLASSIFIERS_CONFIG: /app/config/classifiers.yaml
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - ./config:/app/config:ro
+      - shopassist-classifier-models:/root/.cache/huggingface
+    command: ["python", "bootstrap.py"]
+    networks:
+      - shopassist-model-network
+    restart: "no"
+
+  # Serves the same models via a small FastAPI app (see classifier/app.py)
+  # — sentiment + zero-shot topic classification for reviews/feedback.
+  # This is a second, purpose-built serving path alongside Ollama: Ollama
+  # (llama.cpp) has no way to load an arbitrary HF
+  # AutoModelForSequenceClassification checkpoint, only GGUF decoder
+  # checkpoints. See the README's "Encoder models" section.
+  classifier:
+    build:
+      context: ./classifier
+    container_name: shopassist-classifier
+    restart: unless-stopped
+    depends_on:
+      classifier-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      CLASSIFIERS_CONFIG: /app/config/classifiers.yaml
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - ./config:/app/config:ro
+      - shopassist-classifier-models:/root/.cache/huggingface
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${CLASSIFIER_PORT:-8100}:8000"
+    healthcheck:
+      # No curl in python:3.12-slim — same pattern shopassist's own
+      # Dockerfile healthcheck uses.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${CLASSIFIER_MEMORY_LIMIT:-4g}
+    networks:
+      - shopassist-model-network
 
 networks:
   # Local to this compose file by default so `docker compose up` works
@@ -65,3 +124,5 @@ networks:
 volumes:
   shopassist-ollama-models:
     name: shopassist-ollama-models
+  shopassist-classifier-models:
+    name: shopassist-classifier-models

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pulls every model listed in config/models.yaml into the Ollama server.
+"""Pulls every model listed in config/ollama.yaml into the Ollama server.
 
-Run automatically by docker-compose's `model-bootstrap` service after the
+Run automatically by docker-compose's `ollama-bootstrap` service after the
 `ollama` service reports healthy. Safe to re-run any time (Ollama skips a
 model it already has locally, so restarts after the first one are fast) —
 this is what runs on every `docker compose up`, not just the first.
@@ -17,7 +17,7 @@ import requests
 import yaml
 
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-MODELS_CONFIG = Path(os.environ.get("MODELS_CONFIG", "/app/config/models.yaml"))
+OLLAMA_CONFIG = Path(os.environ.get("OLLAMA_CONFIG", "/app/config/ollama.yaml"))
 
 
 def wait_for_server(timeout: int = 120) -> None:
@@ -35,9 +35,9 @@ def wait_for_server(timeout: int = 120) -> None:
 
 
 def load_model_tags() -> list[str]:
-    config = yaml.safe_load(MODELS_CONFIG.read_text())
+    config = yaml.safe_load(OLLAMA_CONFIG.read_text())
     # De-duplicate while preserving order — several roles share one tag by
-    # default (see config/models.yaml's YAML anchor), no need to pull twice.
+    # default (see config/ollama.yaml's YAML anchor), no need to pull twice.
     seen = dict.fromkeys(config.values())
     return list(seen)
 

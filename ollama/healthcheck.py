@@ -4,11 +4,11 @@ embedding model returns a real vector.
 
 Run after `docker compose up -d`:
 
-    python scripts/healthcheck.py
+    python ollama/healthcheck.py
 
 Against a non-default host/port:
 
-    OLLAMA_HOST=http://localhost:11434 python scripts/healthcheck.py
+    OLLAMA_HOST=http://localhost:11434 python ollama/healthcheck.py
 
 This is deliberately a plain script, not a pytest suite — it's meant to be
 run by a human (or a deploy pipeline) right after standing the service up,
@@ -26,21 +26,21 @@ import yaml
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 
 
-def _default_models_config() -> Path:
+def _default_ollama_config() -> Path:
     # Inside the bootstrap container, config/ is mounted at /app/config
     # (see docker-compose.yml). Run from the host instead, it's a sibling
-    # of scripts/. Check both rather than assuming which one this is.
-    container_path = Path("/app/config/models.yaml")
+    # of ollama/. Check both rather than assuming which one this is.
+    container_path = Path("/app/config/ollama.yaml")
     if container_path.exists():
         return container_path
-    return Path(__file__).resolve().parent.parent / "config" / "models.yaml"
+    return Path(__file__).resolve().parent.parent / "config" / "ollama.yaml"
 
 
-MODELS_CONFIG = Path(os.environ.get("MODELS_CONFIG", str(_default_models_config())))
+OLLAMA_CONFIG = Path(os.environ.get("OLLAMA_CONFIG", str(_default_ollama_config())))
 
 
 def load_config() -> dict:
-    return yaml.safe_load(MODELS_CONFIG.read_text())
+    return yaml.safe_load(OLLAMA_CONFIG.read_text())
 
 
 def check_server() -> list[str]:

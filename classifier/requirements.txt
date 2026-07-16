@@ -1,0 +1,7 @@
+fastapi>=0.139
+uvicorn[standard]>=0.51
+transformers>=4.46
+sentencepiece>=0.2
+protobuf>=5.28
+PyYAML>=6.0
+pydantic>=2.13

@@ -3,7 +3,7 @@
 
 Nothing in this file runs automatically, and nothing here is required for
 the capstone to work. The capstone deployment uses the base instruct
-models pulled straight from the Ollama library (see config/models.yaml)
+models pulled straight from the Ollama library (see config/ollama.yaml)
 completely unmodified. Each function below is a stub for work that
 becomes worth doing once this moves past a capstone demo onto real
 hardware with real traffic:
@@ -24,11 +24,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+MODELFILES_DIR = Path(__file__).resolve().parent
 
 
 def build_custom_model(role: str, modelfile: Path | None = None) -> None:
-    """Bake models/Modelfile.<role> into a named model via `ollama create`,
+    """Bake ollama/Modelfile.<role> into a named model via `ollama create`,
     so shopassist can point OLLAMA_<ROLE>_MODEL at e.g. "shopassist-router"
     instead of a raw upstream tag. Worth doing once a role needs its own
     system prompt or sampling parameters permanently applied rather than
@@ -36,7 +36,7 @@ def build_custom_model(role: str, modelfile: Path | None = None) -> None:
 
     TODO: not implemented yet. Sketch:
 
-        modelfile = modelfile or MODELS_DIR / f"Modelfile.{role}"
+        modelfile = modelfile or MODELFILES_DIR / f"Modelfile.{role}"
         subprocess.run(
             ["ollama", "create", f"shopassist-{role}", "-f", str(modelfile)],
             check=True,

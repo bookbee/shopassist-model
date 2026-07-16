@@ -1,0 +1,44 @@
+# Model roles this service hosts, mapped to Hugging Face model repos.
+#
+# Unlike config/ollama.yaml (decoder-family chat/embedding models, served
+# by Ollama), these are encoder-family (BERT-style) classification models,
+# loaded directly via the `transformers` library in classifier/app.py.
+# Ollama (llama.cpp) has no path to load an arbitrary
+# AutoModelForSequenceClassification checkpoint — it only serves GGUF
+# decoder checkpoints — so this is a second, purpose-built serving path.
+# See the README's "Encoder models" section for the full explanation.
+#
+# classifier/bootstrap.py reads this file and downloads each
+# model into the shopassist-classifier-models volume on startup.
+# classifier/app.py reads the same file to build one transformers.pipeline
+# per task, held as a singleton for the life of the process.
+#
+# Both models are general-purpose, off-the-shelf checkpoints (not
+# fine-tuned on ShopAssist's own data — there's no labeled dataset
+# anywhere in this project family to fine-tune on).
+
+sentiment:
+  # BERT-base, fine-tuned to predict a 1-5 star rating — a better fit for
+  # product reviews than a generic positive/negative model. Multilingual
+  # for free. classifier/app.py buckets the 5-way output into
+  # negative/neutral/positive so shopassist's existing 3-way sentiment
+  # vocabulary keeps working unchanged.
+  model: nlptown/bert-base-multilingual-uncased-sentiment
+  task: sentiment-analysis
+
+feedback_topic:
+  # DeBERTa-v3-base, fine-tuned for zero-shot (NLI-based) classification.
+  # Covers both "review classification" and "feedback analysis" — they're
+  # the same zero-shot capability (classify text against caller-supplied
+  # candidate labels) applied to different text with different label
+  # sets, not two separate models. Zero-shot is the only viable
+  # "general-purpose" approach here since there's no labeled training data
+  # to fine-tune a fixed-label classifier on.
+  model: MoritzLaurer/deberta-v3-base-zeroshot-v2.0
+  task: zero-shot-classification
+  default_labels:
+    - shipping
+    - product quality
+    - sizing
+    - pricing
+    - customer service

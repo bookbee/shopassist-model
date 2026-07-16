@@ -8,13 +8,13 @@
 #   generative      -> OLLAMA_GENERATIVE_MODEL
 #   embedding       -> OLLAMA_EMBEDDING_MODEL
 #
-# scripts/bootstrap.py reads this file and pulls whatever's listed here.
-# Change a value, re-run `docker compose up model-bootstrap`, then update
+# ollama/bootstrap.py reads this file and pulls whatever's listed here.
+# Change a value, re-run `docker compose up ollama-bootstrap`, then update
 # the matching env var in shopassist's .env to point at the new tag.
 #
 # Defaults below are sized for a capstone laptop, not a GPU box — see the
-# README's "Choosing a model" section before changing these to something
-# bigger. shopassist's own code currently defaults to llama3:8b-instruct;
+# README's "Choosing a chat model" section before changing these to
+# something bigger. shopassist's own code currently defaults to llama3:8b-instruct;
 # if you keep that default instead of this file's, update it here to match
 # and expect a much heavier pull + slower CPU inference.
 
