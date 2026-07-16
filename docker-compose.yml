@@ -35,18 +35,23 @@ services:
       - shopassist-model-network
 
   # One-shot job: waits for `ollama` to be healthy, pulls whatever's listed
-  # in config/ollama.yaml, then exits. Re-runs (fast — already-pulled
+  # in config/generative.yaml, then exits. Re-runs (fast — already-pulled
   # models are skipped) every time you `docker compose up`.
+  #
+  # `generative/` is named by role, not by engine — Ollama is this
+  # project's current generative-model engine, not the only one it's
+  # built for. See ../vllm/ for the reference architecture for the
+  # GPU-scheduled, production-scale alternative.
   ollama-bootstrap:
     build:
-      context: ./ollama
+      context: ./generative
     container_name: shopassist-ollama-bootstrap
     depends_on:
       ollama:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-      OLLAMA_CONFIG: /app/config/ollama.yaml
+      GENERATIVE_CONFIG: /app/config/generative.yaml
     volumes:
       - ./config:/app/config:ro
     networks:

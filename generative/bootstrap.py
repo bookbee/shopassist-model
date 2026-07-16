@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Pulls every model listed in config/ollama.yaml into the Ollama server.
+"""Pulls every model listed in config/generative.yaml into the Ollama server.
+
+This implementation targets Ollama's REST API specifically (`/api/pull`,
+`/api/tags`) — it's this project's current generative-model engine, not
+the only one this folder could ever hold. See ../vllm/ for the reference
+architecture for the alternative (GPU-scheduled, production-scale) engine.
 
 Run automatically by docker-compose's `ollama-bootstrap` service after the
 `ollama` service reports healthy. Safe to re-run any time (Ollama skips a
@@ -17,7 +22,7 @@ import requests
 import yaml
 
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_CONFIG = Path(os.environ.get("OLLAMA_CONFIG", "/app/config/ollama.yaml"))
+GENERATIVE_CONFIG = Path(os.environ.get("GENERATIVE_CONFIG", "/app/config/generative.yaml"))
 
 
 def wait_for_server(timeout: int = 120) -> None:
@@ -35,9 +40,9 @@ def wait_for_server(timeout: int = 120) -> None:
 
 
 def load_model_tags() -> list[str]:
-    config = yaml.safe_load(OLLAMA_CONFIG.read_text())
+    config = yaml.safe_load(GENERATIVE_CONFIG.read_text())
     # De-duplicate while preserving order — several roles share one tag by
-    # default (see config/ollama.yaml's YAML anchor), no need to pull twice.
+    # default (see config/generative.yaml's YAML anchor), no need to pull twice.
     seen = dict.fromkeys(config.values())
     return list(seen)
 

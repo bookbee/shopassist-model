@@ -5,7 +5,7 @@ Hugging Face cache volume.
 Run automatically by docker-compose's `classifier-bootstrap` service,
 before `classifier` starts. Safe to re-run any time — Hugging Face's local
 cache skips a model it already has, so restarts after the first one are
-fast. Mirrors ollama/bootstrap.py's role for the Ollama models.
+fast. Mirrors generative/bootstrap.py's role for the Ollama models.
 """
 from __future__ import annotations
 

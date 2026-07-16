@@ -20,6 +20,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import FastAPI
+from prometheus_fastapi_instrumentator import Instrumentator
 from transformers import pipeline
 
 from schemas import FeedbackRequest, FeedbackResponse, SentimentRequest, SentimentResponse
@@ -43,6 +44,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="shopassist-classifier", lifespan=lifespan)
+
+# GET /metrics — request count/latency histograms by method/path/status,
+# scraped by shopassist-devops's optional Prometheus overlay (see that
+# repo's observability/ directory).
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 
 @app.get("/health")

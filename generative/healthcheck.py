@@ -4,11 +4,11 @@ embedding model returns a real vector.
 
 Run after `docker compose up -d`:
 
-    python ollama/healthcheck.py
+    python generative/healthcheck.py
 
 Against a non-default host/port:
 
-    OLLAMA_HOST=http://localhost:11434 python ollama/healthcheck.py
+    OLLAMA_HOST=http://localhost:11434 python generative/healthcheck.py
 
 This is deliberately a plain script, not a pytest suite — it's meant to be
 run by a human (or a deploy pipeline) right after standing the service up,
@@ -26,21 +26,21 @@ import yaml
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 
 
-def _default_ollama_config() -> Path:
+def _default_generative_config() -> Path:
     # Inside the bootstrap container, config/ is mounted at /app/config
     # (see docker-compose.yml). Run from the host instead, it's a sibling
-    # of ollama/. Check both rather than assuming which one this is.
-    container_path = Path("/app/config/ollama.yaml")
+    # of generative/. Check both rather than assuming which one this is.
+    container_path = Path("/app/config/generative.yaml")
     if container_path.exists():
         return container_path
-    return Path(__file__).resolve().parent.parent / "config" / "ollama.yaml"
+    return Path(__file__).resolve().parent.parent / "config" / "generative.yaml"
 
 
-OLLAMA_CONFIG = Path(os.environ.get("OLLAMA_CONFIG", str(_default_ollama_config())))
+GENERATIVE_CONFIG = Path(os.environ.get("GENERATIVE_CONFIG", str(_default_generative_config())))
 
 
 def load_config() -> dict:
-    return yaml.safe_load(OLLAMA_CONFIG.read_text())
+    return yaml.safe_load(GENERATIVE_CONFIG.read_text())
 
 
 def check_server() -> list[str]:

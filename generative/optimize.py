@@ -3,7 +3,7 @@
 
 Nothing in this file runs automatically, and nothing here is required for
 the capstone to work. The capstone deployment uses the base instruct
-models pulled straight from the Ollama library (see config/ollama.yaml)
+models pulled straight from the Ollama library (see config/generative.yaml)
 completely unmodified. Each function below is a stub for work that
 becomes worth doing once this moves past a capstone demo onto real
 hardware with real traffic:
@@ -18,6 +18,12 @@ hardware with real traffic:
 Fill these in when there's an actual reason to — a specific latency
 complaint, a specific memory budget, a specific quality regression. Until
 then the base models are the right amount of engineering for a capstone.
+
+These hooks are all Ollama-specific (ollama create, GGUF re-quantization,
+Ollama's own eval_count/eval_duration fields) — this implementation
+targets Ollama, this project's current generative-model engine, not the
+only one this folder could ever hold. See ../vllm/ for the reference
+architecture for a GPU-scheduled, production-scale alternative.
 """
 from __future__ import annotations
 
@@ -28,7 +34,7 @@ MODELFILES_DIR = Path(__file__).resolve().parent
 
 
 def build_custom_model(role: str, modelfile: Path | None = None) -> None:
-    """Bake ollama/Modelfile.<role> into a named model via `ollama create`,
+    """Bake generative/Modelfile.<role> into a named model via `ollama create`,
     so shopassist can point OLLAMA_<ROLE>_MODEL at e.g. "shopassist-router"
     instead of a raw upstream tag. Worth doing once a role needs its own
     system prompt or sampling parameters permanently applied rather than

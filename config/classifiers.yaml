@@ -1,6 +1,6 @@
 # Model roles this service hosts, mapped to Hugging Face model repos.
 #
-# Unlike config/ollama.yaml (decoder-family chat/embedding models, served
+# Unlike config/generative.yaml (decoder-family chat/embedding models, served
 # by Ollama), these are encoder-family (BERT-style) classification models,
 # loaded directly via the `transformers` library in classifier/app.py.
 # Ollama (llama.cpp) has no path to load an arbitrary

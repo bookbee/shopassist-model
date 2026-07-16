@@ -8,7 +8,7 @@
 # call_generative() is still string templating, not an LLM call).
 #
 # Try it manually:
-#   ollama create shopassist-generative -f ollama/Modelfile.generative
+#   ollama create shopassist-generative -f generative/Modelfile.generative
 #   ollama run shopassist-generative "..."
 
 FROM llama3.2:3b-instruct

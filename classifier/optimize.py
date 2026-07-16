@@ -1,5 +1,5 @@
 """Placeholders for classifier optimization — not needed at capstone scale,
-worth doing before real production traffic. Mirrors ollama/optimize.py's
+worth doing before real production traffic. Mirrors generative/optimize.py's
 philosophy for the Ollama models, kept as a separate file since the
 underlying tooling doesn't overlap at all: torch/transformers quantization
 and wall-clock timing here, vs. Ollama's own GGUF re-quantization and
@@ -26,7 +26,7 @@ def benchmark_classifier(model_name: str, text: str = "This product is great!") 
     a number, not a guess. Would time N calls through the already-loaded
     pipeline and report mean/p95 latency — transformers pipelines don't
     expose Ollama-style eval_count/eval_duration fields, so this is a
-    wall-clock wrapper, not a port of ollama/optimize.py's
+    wall-clock wrapper, not a port of generative/optimize.py's
     benchmark_model.
     """
     raise NotImplementedError

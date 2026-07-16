@@ -1,7 +1,7 @@
 # Placeholder Modelfile for the routing role.
 #
 # Not applied automatically — this is a starting point for the production
-# upgrade path (see ollama/optimize.py::build_custom_model), not
+# upgrade path (see generative/optimize.py::build_custom_model), not
 # something the capstone deployment builds by default. It currently just
 # pins sampling parameters on top of the base model; production can swap
 # `FROM` to a fine-tuned or re-quantized model without shopassist's code
@@ -9,7 +9,7 @@
 # named model instead of the raw tag).
 #
 # Try it manually:
-#   ollama create shopassist-router -f ollama/Modelfile.router
+#   ollama create shopassist-router -f generative/Modelfile.router
 #   ollama run shopassist-router "..."
 
 FROM llama3.2:3b-instruct

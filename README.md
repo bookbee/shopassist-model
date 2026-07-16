@@ -1,14 +1,19 @@
 # shopassist-model
 
-Runs every model `shopassist` needs, self-hosted in Docker — so nobody on
-the team has to install anything by hand, and models can be swapped
-without touching `shopassist`'s code, just config here. Two model
-families, two serving paths, one project — each family gets its own
-self-contained folder with the same shape (a `Dockerfile`, a bootstrap job,
-an optimization placeholder):
+A general-purpose, Docker-based platform for self-hosting generative and
+classification models offline — so nobody on a team has to install
+anything by hand, and models can be swapped by editing config here, not
+application code. `shopassist` is this project's current consumer, not
+the reason it exists: nothing in its serving code assumes ShopAssist.
 
-- **`ollama/`** — decoder-family (generative chat + embeddings), served by
-  an Ollama server.
+Two model families, two serving paths, one project — each family gets its
+own self-contained folder with the same shape (a `Dockerfile`, a bootstrap
+job, an optimization placeholder):
+
+- **`generative/`** — decoder-family (chat + embeddings), served by an
+  Ollama server today. Named by role, not by engine — see **Reference
+  architecture: vLLM** below for the production-scale alternative this
+  folder is deliberately not locked to.
 - **`classifier/`** — encoder-family (BERT-style classification:
   sentiment, review/feedback topic tagging), served by a small FastAPI app.
 
@@ -26,23 +31,27 @@ needs a bigger config.
   this project doesn't build a custom model runtime, it configures and
   bootstraps the standard one.
 - A one-shot `ollama-bootstrap` job (a small Python script in a container,
-  `ollama/bootstrap.py`) that pulls whatever models are listed in
-  `config/ollama.yaml` into the `ollama` service on startup.
+  `generative/bootstrap.py`) that pulls whatever models are listed in
+  `config/generative.yaml` into the `ollama` service on startup.
 - A small FastAPI service (`classifier/app.py`) wrapping Hugging Face
   `transformers` pipelines for sentiment and zero-shot topic
   classification, plus its own one-shot `classifier-bootstrap` download
   job (`classifier/bootstrap.py`) — the encoder-model equivalent of the
   two bullets above; see **Encoder models** below.
-- A few placeholders — `ollama/Modelfile.*`, `ollama/optimize.py`, and
-  `classifier/optimize.py` — for tuning that isn't needed yet at capstone
-  scale but will be worth doing before real production traffic. They're
-  stubs on purpose; see **Model optimization placeholders** below.
+- A few placeholders — `generative/Modelfile.*`, `generative/optimize.py`,
+  and `classifier/optimize.py` — for tuning that isn't needed yet at
+  capstone scale but will be worth doing before real production traffic.
+  They're stubs on purpose; see **Model optimization placeholders** below.
+- A **reference architecture**, not a running service by default —
+  `vllm/docker-compose.vllm.yml` — for the production-scale generative
+  engine this project's role-based naming is deliberately left open to.
+  See **Reference architecture: vLLM** below.
 
 ## Prerequisites
 
 - Docker Desktop (or Docker Engine + Compose v2 plugin on Linux)
 - ~5.5GB free disk for the default models (~4GB decoder + embedding models,
-  ~1.2GB encoder models); more if you point `config/ollama.yaml` at
+  ~1.2GB encoder models); more if you point `config/generative.yaml` at
   something bigger
 - No GPU required for the capstone default — see **Choosing a chat model**
 
@@ -80,8 +89,8 @@ Verify the chat/embedding side is actually up and answering:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r ollama/requirements.txt
-python ollama/healthcheck.py
+pip install -r generative/requirements.txt
+python generative/healthcheck.py
 ```
 
 Or skip the local venv and just curl it directly:
@@ -100,8 +109,13 @@ curl -X POST http://localhost:8100/v1/classify/sentiment \
 
 ## Choosing a chat model
 
-`config/ollama.yaml` maps roles to Ollama model tags — one entry per
-`OLLAMA_*_MODEL` env var that `shopassist` reads:
+`config/generative.yaml` maps roles to Ollama model tags. The role names
+below (`router`, `agent_reason`, ...) aren't a generic convention — they're
+this project's current example, mirroring `shopassist`'s specific agent
+architecture 1:1 with its `OLLAMA_*_MODEL` env vars. A different
+consuming project would define its own role set here to match its own
+architecture; nothing in `generative/` or `docker-compose.yml` assumes
+these specific names.
 
 ```yaml
 router: &default_chat_model llama3.2:3b-instruct
@@ -125,7 +139,7 @@ Pick one:
   OLLAMA_GENERATIVE_MODEL=llama3.2:3b-instruct
   ```
 - **Match shopassist's current default instead:** change every value in
-  `config/ollama.yaml` to `llama3:8b-instruct`, re-run
+  `config/generative.yaml` to `llama3:8b-instruct`, re-run
   `docker compose up ollama-bootstrap`, and budget for a slower pull and
   slower CPU inference (or bump `OLLAMA_MEMORY_LIMIT` in `.env` and give
   it a GPU — see **Scaling to production**).
@@ -195,6 +209,11 @@ curl -X POST http://localhost:8100/v1/classify/feedback \
 endpoints from `DataIngestionPipeline.ingest_product_catalog` — see that
 repo's README for the consumer side.
 
+`classifier` also exposes `GET /metrics` (via
+`prometheus-fastapi-instrumentator`) — request count/latency by
+route/status, scraped by shopassist-devops's optional observability
+overlay.
+
 ## Connecting shopassist to this service
 
 If `shopassist` runs on the host (not in Docker), it's already pointed at
@@ -220,37 +239,37 @@ networks:
 
 ## Model optimization placeholders
 
-`ollama/optimize.py` has three functions, all `raise NotImplementedError`
-on purpose:
+`generative/optimize.py` has three functions, all `raise
+NotImplementedError` on purpose:
 
-- `build_custom_model` — bake a `ollama/Modelfile.<role>` (system prompt,
-  sampling parameters) into a stable named model via `ollama create`, so
-  `shopassist` can point at e.g. `shopassist-generative` instead of a raw
-  upstream tag.
+- `build_custom_model` — bake a `generative/Modelfile.<role>` (system
+  prompt, sampling parameters) into a stable named model via `ollama
+  create`, so `shopassist` can point at e.g. `shopassist-generative`
+  instead of a raw upstream tag.
 - `quantize_model` — trade precision for memory/speed once there's a
   specific hardware target to tune for.
 - `benchmark_model` — measure latency/tokens-per-second so a change to
   either of the above is justified by a number, not a guess.
 
-None of this runs today. The `ollama/Modelfile.*` files are usable right
-now if you want to try one by hand (`ollama create shopassist-router -f
-ollama/Modelfile.router`), but `ollama-bootstrap` doesn't build them
-automatically — the capstone deployment intentionally runs the base
+None of this runs today. The `generative/Modelfile.*` files are usable
+right now if you want to try one by hand (`ollama create shopassist-router
+-f generative/Modelfile.router`), but `ollama-bootstrap` doesn't build
+them automatically — the capstone deployment intentionally runs the base
 models unmodified. Wire these up when there's an actual latency
 complaint, memory budget, or quality regression to respond to.
 
 `classifier/optimize.py` mirrors this same philosophy for the encoder
 models (`quantize_classifier`, `benchmark_classifier`, both unimplemented
 stubs) — kept as a separate file rather than folded into
-`ollama/optimize.py` since the tooling doesn't overlap: torch/transformers
-quantization and wall-clock timing there, versus Ollama's own GGUF
-re-quantization and `eval_count`/`eval_duration` fields here.
+`generative/optimize.py` since the tooling doesn't overlap: torch/
+transformers quantization and wall-clock timing there, versus Ollama's own
+GGUF re-quantization and `eval_count`/`eval_duration` fields here.
 
 ## Scaling to production
 
 What changes, roughly in order of how much it costs to do:
 
-1. **Bigger model** — edit `config/ollama.yaml`, re-run
+1. **Bigger model** — edit `config/generative.yaml`, re-run
    `docker compose up ollama-bootstrap`, update `shopassist`'s
    `OLLAMA_*_MODEL` vars to match. No other code changes.
 2. **More memory** — raise `OLLAMA_MEMORY_LIMIT` in `.env`.
@@ -266,10 +285,12 @@ What changes, roughly in order of how much it costs to do:
    further — this project is deliberately the "one box, one process"
    version. See below for what that move actually involves.
 
-### If/when this becomes vLLM
+### Reference architecture: vLLM
 
-Not planned for the capstone — this is a migration plan, not a build. Do
-this once at least one of these is actually true, not before:
+Not wired into the default stack — this is a migration path, and
+`vllm/docker-compose.vllm.yml` is a real, runnable **overlay** for it, not
+just a description of one. Worth actually using once at least one of
+these is true, not before:
 
 - Real concurrent traffic that needs continuous batching. A handful of
   sequential demo queries doesn't; Ollama serves those fine.
@@ -282,28 +303,40 @@ this once at least one of these is actually true, not before:
   Ollama doesn't expose — a real reason to move, but only once there's
   traffic worth watching.
 
-What's the same and what isn't:
+When one of those is true:
+
+```bash
+docker compose -f docker-compose.yml -f vllm/docker-compose.vllm.yml up vllm
+```
+
+GPU-scheduled, uses the official `vllm/vllm-openai` image directly (same
+"official image, no custom Dockerfile" pattern as `ollama` itself), model
+name from `VLLM_MODEL` (defaults to `meta-llama/Llama-3.2-3B-Instruct`),
+published on `VLLM_PORT` (default `8200`). See the comments in that file
+for the full option set.
+
+What's the same and what isn't, moving from Ollama to this:
 
 - **The API surface barely changes.** vLLM serves the same
   OpenAI-compatible `/v1/chat/completions` and `/v1/embeddings` shape
   Ollama does. `shopassist`'s `services/llm_inference.py` already talks
   to that shape through the `openai` client — it now reads its API key
   from `LLM_API_KEY` instead of hardcoding `"ollama"`, specifically so
-  this move is a config change (`OLLAMA_API_BASE_URL` pointed at vLLM
-  instead, plus `LLM_API_KEY` if vLLM is deployed with `--api-key` auth)
-  rather than a code change.
-- **The model format isn't the same.** vLLM loads Hugging Face
-  format (safetensors) checkpoints, not the GGUF tags
-  `config/ollama.yaml` pulls from the Ollama library today. Moving means
-  picking an HF model repo (e.g. `meta-llama/Llama-3.2-3B-Instruct`
-  instead of `llama3.2:3b-instruct`) and, if quantizing, using AWQ/GPTQ/
-  FP8 rather than GGUF's quantization levels.
+  this move is a config change (`OLLAMA_API_BASE_URL` pointed at
+  `http://shopassist-vllm:8000` instead, plus `LLM_API_KEY` if vLLM is
+  deployed with `--api-key` auth) rather than a code change.
+- **The model format isn't the same.** vLLM loads Hugging Face format
+  (safetensors) checkpoints, not the GGUF tags `config/generative.yaml`
+  pulls from the Ollama library today. Moving means picking an HF model
+  repo (e.g. `meta-llama/Llama-3.2-3B-Instruct` instead of
+  `llama3.2:3b-instruct`) and, if quantizing, using AWQ/GPTQ/FP8 rather
+  than GGUF's quantization levels.
 - **Embedding support isn't guaranteed at parity.** vLLM's embedding-model
   support is newer and narrower than its generation support — check the
   specific replacement for `nomic-embed-text` is actually served well
   before assuming a drop-in swap. It may be worth keeping a small Ollama
   (or other) instance around just for embeddings, at least initially.
-- **`ollama/optimize.py`'s placeholders don't carry over as-is.**
+- **`generative/optimize.py`'s placeholders don't carry over as-is.**
   They're written against Ollama's tooling — `build_custom_model` around
   `ollama create` and Modelfiles, `quantize_model` around re-pulling a
   differently-quantized Ollama tag, `benchmark_model` around Ollama's
@@ -311,13 +344,11 @@ What's the same and what isn't:
   AWQ/GPTQ tooling, `vllm serve` startup flags, and vLLM's own metrics
   endpoint instead — same intent, different implementation, not a
   refactor of the existing functions.
-- **This becomes a new deployment, not an upgrade to this one.** A
-  sensible shape: a new compose service (or a separate repo, matching how
-  this project already sits alongside `shopassist-database`) running
-  `vllm serve <model> --api-key <key>`, GPU-scheduled, with `shopassist`'s
-  `OLLAMA_API_BASE_URL`/`LLM_API_KEY` pointed at it. Keep this Ollama
-  setup around for local dev even after that — nobody should need a GPU
-  just to run the app on a laptop.
+- **This runs alongside `ollama`, not instead of it, until you're sure.**
+  `vllm/docker-compose.vllm.yml` only adds a service — it doesn't touch
+  `ollama`/`ollama-bootstrap`. Keep the Ollama setup around for local dev
+  even after adopting vLLM for production — nobody should need a GPU just
+  to run the app on a laptop.
 
 ### Scaling the classifier
 
@@ -351,7 +382,8 @@ path, not a capstone stand-in:
   still be running; check `docker compose ps` and the logs above before
   assuming something's broken.
 - **Killed / OOM during inference** — `OLLAMA_MEMORY_LIMIT` is too tight
-  for the model in `config/ollama.yaml`; raise it or pick a smaller model.
+  for the model in `config/generative.yaml`; raise it or pick a smaller
+  model.
 - **`classifier` never goes healthy / `classifier-bootstrap` seems stuck**
   — same shape as the Ollama issues above: check `docker compose logs
   classifier-bootstrap` for real download progress (Hugging Face doesn't
@@ -369,27 +401,30 @@ path, not a capstone stand-in:
 Two parallel, self-contained folders — one per model family — differing
 only where the underlying tech genuinely differs (Ollama ships an official
 image + Modelfile customization mechanism with no classifier equivalent;
-the classifier is an always-on FastAPI server with no Ollama equivalent):
+the classifier is an always-on FastAPI server with no Ollama equivalent) —
+plus the vLLM reference architecture, additive and off by default:
 
 ```text
 shopassist-model/
 ├── docker-compose.yml       ollama + ollama-bootstrap, classifier + classifier-bootstrap
 ├── .env                     container-level config (ports, memory, image tag), git-ignored
 ├── config/
-│   ├── ollama.yaml          role -> Ollama model tag, read by ollama/bootstrap.py
+│   ├── generative.yaml      role -> Ollama model tag, read by generative/bootstrap.py
 │   └── classifiers.yaml     task -> HF model repo, read by classifier/*.py
-├── ollama/
+├── generative/
 │   ├── Dockerfile             the ollama-bootstrap job's image
 │   ├── requirements.txt
-│   ├── bootstrap.py            pulls config/ollama.yaml's models on startup
+│   ├── bootstrap.py            pulls config/generative.yaml's models on startup
 │   ├── healthcheck.py          smoke test: server + chat model + embedding model
 │   ├── optimize.py             placeholders for quantization/benchmarking later
 │   └── Modelfile.{router,generative,embedding}   placeholders — not built by default
-└── classifier/
-    ├── Dockerfile              shared by classifier-bootstrap and classifier
-    ├── requirements.txt
-    ├── schemas.py              request/response models for the HTTP API
-    ├── bootstrap.py            downloads config/classifiers.yaml's models on startup
-    ├── app.py                  FastAPI server: /health, /v1/classify/sentiment, /v1/classify/feedback
-    └── optimize.py             placeholders for quantization/benchmarking later
+├── classifier/
+│   ├── Dockerfile              shared by classifier-bootstrap and classifier
+│   ├── requirements.txt
+│   ├── schemas.py              request/response models for the HTTP API
+│   ├── bootstrap.py            downloads config/classifiers.yaml's models on startup
+│   ├── app.py                  FastAPI server: /health, /v1/classify/sentiment, /v1/classify/feedback
+│   └── optimize.py             placeholders for quantization/benchmarking later
+└── vllm/
+    └── docker-compose.vllm.yml   reference architecture, not part of the default stack
 ```
