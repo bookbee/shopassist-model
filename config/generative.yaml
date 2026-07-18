@@ -1,0 +1,30 @@
+# Model roles this service hosts, mapped to Ollama model tags.
+#
+# The role names below (router, agent_reason, ...) aren't a generic
+# convention — they're this project's current example, mirroring
+# shopassist's specific agent architecture 1:1 with its OLLAMA_*_MODEL env
+# vars (see that repo's .env.example / README):
+#   router          -> OLLAMA_ROUTER_MODEL
+#   agent_reason    -> OLLAMA_AGENT_REASON_MODEL
+#   agent_interpret -> OLLAMA_AGENT_INTERPRET_MODEL
+#   generative      -> OLLAMA_GENERATIVE_MODEL
+#   embedding       -> OLLAMA_EMBEDDING_MODEL
+# A different consuming project would define its own role set here to
+# match its own architecture — nothing in generative/ or docker-compose.yml
+# assumes these specific names.
+#
+# generative/bootstrap.py reads this file and pulls whatever's listed here.
+# Change a value, re-run `docker compose up ollama-bootstrap`, then update
+# the matching env var in shopassist's .env to point at the new tag.
+#
+# Defaults below are sized for a capstone laptop, not a GPU box — see the
+# README's "Choosing a chat model" section before changing these to
+# something bigger. shopassist's own code currently defaults to llama3:8b-instruct;
+# if you keep that default instead of this file's, update it here to match
+# and expect a much heavier pull + slower CPU inference.
+
+router: &default_chat_model llama3.2:3b-instruct
+agent_reason: *default_chat_model
+agent_interpret: *default_chat_model
+generative: *default_chat_model
+embedding: nomic-embed-text

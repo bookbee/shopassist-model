@@ -1,3 +1,14 @@
+# shopassist-model :: project-specific
+# Per-dev compose overrides (e.g. local resource limits) — keep out of git.
+docker-compose.override.yml
+
+# Raw model weight files if anyone drops one locally for testing — actual
+# model storage lives in the shopassist-ollama-models Docker volume, not
+# in this repo.
+*.gguf
+*.bin
+models/*.bin
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -213,6 +224,3 @@ tempCodeRunnerFile.py
 marimo/_static/
 marimo/_lsp/
 __marimo__/
-
-# Streamlit
-.streamlit/secrets.toml

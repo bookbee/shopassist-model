@@ -1,0 +1,133 @@
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    container_name: shopassist-ollama
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - shopassist-ollama-models:/root/.ollama
+    healthcheck:
+      # `ollama list` talks to the local server over the same loopback the
+      # CLI always uses — cheap, no network hop, good enough to know the
+      # server itself is accepting requests.
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          # Capstone-sized default. Raise this (or drop the limit entirely)
+          # once this runs on real production hardware — see the README's
+          # "Choosing a chat model" and "Scaling to production" sections.
+          memory: ${OLLAMA_MEMORY_LIMIT:-6g}
+      # Uncomment for GPU acceleration in production — needs the NVIDIA
+      # Container Toolkit installed on the host first:
+      # resources:
+      #   reservations:
+      #     devices:
+      #       - driver: nvidia
+      #         count: all
+      #         capabilities: [gpu]
+    networks:
+      - shopassist-model-network
+
+  # One-shot job: waits for `ollama` to be healthy, pulls whatever's listed
+  # in config/generative.yaml, then exits. Re-runs (fast — already-pulled
+  # models are skipped) every time you `docker compose up`.
+  #
+  # `generative/` is named by role, not by engine — Ollama is this
+  # project's current generative-model engine, not the only one it's
+  # built for. See ../vllm/ for the reference architecture for the
+  # GPU-scheduled, production-scale alternative.
+  ollama-bootstrap:
+    build:
+      context: ./generative
+    container_name: shopassist-ollama-bootstrap
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      GENERATIVE_CONFIG: /app/config/generative.yaml
+    volumes:
+      - ./config:/app/config:ro
+    networks:
+      - shopassist-model-network
+    restart: "no"
+
+  # One-shot job: downloads the encoder-family (BERT-style) classification
+  # models listed in config/classifiers.yaml into a shared Hugging Face
+  # cache volume, then exits. Split from `classifier` below for the same
+  # reason `ollama-bootstrap` is split from `ollama` — a slow first-time
+  # download shouldn't block (or be conflated with) the server's own
+  # health check.
+  classifier-bootstrap:
+    build:
+      context: ./classifier
+    container_name: shopassist-classifier-bootstrap
+    environment:
+      CLASSIFIERS_CONFIG: /app/config/classifiers.yaml
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - ./config:/app/config:ro
+      - shopassist-classifier-models:/root/.cache/huggingface
+    command: ["python", "bootstrap.py"]
+    networks:
+      - shopassist-model-network
+    restart: "no"
+
+  # Serves the same models via a small FastAPI app (see classifier/app.py)
+  # — sentiment + zero-shot topic classification for reviews/feedback.
+  # This is a second, purpose-built serving path alongside Ollama: Ollama
+  # (llama.cpp) has no way to load an arbitrary HF
+  # AutoModelForSequenceClassification checkpoint, only GGUF decoder
+  # checkpoints. See the README's "Encoder models" section.
+  classifier:
+    build:
+      context: ./classifier
+    container_name: shopassist-classifier
+    restart: unless-stopped
+    depends_on:
+      classifier-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      CLASSIFIERS_CONFIG: /app/config/classifiers.yaml
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - ./config:/app/config:ro
+      - shopassist-classifier-models:/root/.cache/huggingface
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${CLASSIFIER_PORT:-8100}:8000"
+    healthcheck:
+      # No curl in python:3.12-slim — same pattern shopassist's own
+      # Dockerfile healthcheck uses.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${CLASSIFIER_MEMORY_LIMIT:-4g}
+    networks:
+      - shopassist-model-network
+
+networks:
+  # Local to this compose file by default so `docker compose up` works
+  # standalone. To let shopassist's own containers reach this service by
+  # name instead of localhost, add this same network (marked
+  # `external: true` on the other side) to that project's compose file —
+  # see the README's "Connecting shopassist to this service" section.
+  shopassist-model-network:
+    name: shopassist-model-network
+
+volumes:
+  shopassist-ollama-models:
+    name: shopassist-ollama-models
+  shopassist-classifier-models:
+    name: shopassist-classifier-models

@@ -1,0 +1,13 @@
+# Placeholder Modelfile for the embedding role.
+#
+# Embedding models don't take chat parameters (temperature, system prompt)
+# the way the other roles do — there's not much to tune here today. This
+# file exists mainly so there's a named, versioned target
+# (`shopassist-embedding`) to point at instead of a raw upstream tag, in
+# case the production embedding model ever needs to change without
+# touching shopassist's OLLAMA_EMBEDDING_MODEL value.
+#
+# Try it manually:
+#   ollama create shopassist-embedding -f generative/Modelfile.embedding
+
+FROM nomic-embed-text

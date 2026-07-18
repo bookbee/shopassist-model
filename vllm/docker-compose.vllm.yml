@@ -1,0 +1,49 @@
+# Reference architecture for a production-scale generative-model engine —
+# NOT part of the default `docker compose up` (this project's default
+# stack is the `ollama`/`ollama-bootstrap`/`classifier`/
+# `classifier-bootstrap` services in the root docker-compose.yml). Layer
+# this in explicitly when there's an actual GPU to schedule it on:
+#
+#   docker compose -f docker-compose.yml -f vllm/docker-compose.vllm.yml up vllm
+#
+# See the root README's "Reference architecture: vLLM" section for when
+# this is worth doing (real concurrent traffic, a provisioned GPU,
+# production-grade observability) and what carries over from the Ollama
+# setup (same OpenAI-compatible API shape) versus what doesn't (GGUF vs.
+# Hugging Face checkpoint formats).
+#
+# Uses the official `vllm/vllm-openai` image directly — same "official
+# image, thin config layer" pattern as the `ollama` service, no custom
+# Dockerfile needed. vLLM pulls its own Hugging Face model at startup, so
+# there's no separate bootstrap job the way Ollama and the classifier
+# both need one.
+services:
+  vllm:
+    image: vllm/vllm-openai:latest
+    container_name: shopassist-vllm
+    restart: unless-stopped
+    command:
+      - "--model"
+      - "${VLLM_MODEL:-meta-llama/Llama-3.2-3B-Instruct}"
+    ports:
+      - "${VLLM_PORT:-8200}:8000"
+    volumes:
+      # Hugging Face model cache — same role as shopassist-ollama-models,
+      # so a restart doesn't re-download the model.
+      - shopassist-vllm-cache:/root/.cache/huggingface
+    environment:
+      # Only needed for gated/private Hugging Face repos.
+      HF_TOKEN: ${HF_TOKEN:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - shopassist-model-network
+
+volumes:
+  shopassist-vllm-cache:
+    name: shopassist-vllm-cache
