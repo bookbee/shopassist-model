@@ -8,6 +8,7 @@
 #   agent_reason    -> OLLAMA_AGENT_REASON_MODEL
 #   agent_interpret -> OLLAMA_AGENT_INTERPRET_MODEL
 #   generative      -> OLLAMA_GENERATIVE_MODEL
+#   decomposer      -> OLLAMA_DECOMPOSER_MODEL
 #   embedding       -> OLLAMA_EMBEDDING_MODEL
 # A different consuming project would define its own role set here to
 # match its own architecture — nothing in generative/ or docker-compose.yml
@@ -19,12 +20,17 @@
 #
 # Defaults below are sized for a capstone laptop, not a GPU box — see the
 # README's "Choosing a chat model" section before changing these to
-# something bigger. shopassist's own code currently defaults to llama3:8b-instruct;
-# if you keep that default instead of this file's, update it here to match
-# and expect a much heavier pull + slower CPU inference.
+# something bigger. Every consuming project agrees on llama3.2:3b today
+# (shopassist-service's .env.example and docker-compose.yml,
+# shopassist-devops's SHOPASSIST_MODEL) - keep them in step if you change
+# it, and check the tag actually exists first: unlike most registries,
+# plausible-looking Ollama tags such as llama3.2:3b-instruct simply 404.
 
-router: &default_chat_model llama3.2:3b-instruct
+router: &default_chat_model llama3.2:3b
 agent_reason: *default_chat_model
 agent_interpret: *default_chat_model
 generative: *default_chat_model
+# Splits one customer message into per-agent sub-tasks - runs on EVERY
+# chat request, so a tag that isn't pulled here breaks all of them.
+decomposer: *default_chat_model
 embedding: nomic-embed-text

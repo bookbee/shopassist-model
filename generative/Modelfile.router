@@ -12,7 +12,13 @@
 #   ollama create shopassist-router -f generative/Modelfile.router
 #   ollama run shopassist-router "..."
 
-FROM llama3.2:3b-instruct
+# FROM must name a tag that is actually present locally - `ollama create`
+# resolves it against the local model store, it does not pull. Keep it in
+# step with config/generative.yaml (llama3.2:3b), which is what
+# bootstrap.py pulls. It previously read llama3.2:3b-instruct, a tag that
+# does not exist in the Ollama registry at all, so both the manual command
+# above and optimize.py::build_custom_model() failed outright.
+FROM llama3.2:3b
 
 # Routing needs deterministic, low-temperature JSON output (shopassist's
 # call_router() already sets temperature=0 in the API call itself; this
