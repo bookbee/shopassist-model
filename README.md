@@ -1,5 +1,15 @@
 # shopassist-model
 
+> **New here, or just want to see it run?** Don't start with this repo.
+> Clone all five ShopAssist repos as siblings and run
+> [`shopassist-devops`](../shopassist-devops/) — one command brings up the
+> whole platform, with **Docker Desktop as the only thing you install**.
+> That README also has a plain-language tour of the architecture and a
+> [concepts + further-reading guide](../shopassist-devops/README.md#concepts-and-where-to-read-more)
+> for every AI term used across these projects.
+>
+> Read on here for how models are served and swapped, and how to run this service standalone.
+
 A general-purpose, Docker-based platform for self-hosting generative and
 classification models offline — so nobody on a team has to install
 anything by hand, and models can be swapped by editing config here, not
@@ -118,31 +128,40 @@ architecture; nothing in `generative/` or `docker-compose.yml` assumes
 these specific names.
 
 ```yaml
-router: &default_chat_model llama3.2:3b-instruct
+router: &default_chat_model llama3.2:3b
 agent_reason: *default_chat_model
 agent_interpret: *default_chat_model
 generative: *default_chat_model
 embedding: nomic-embed-text
 ```
 
-The default is `llama3.2:3b-instruct` (~2GB, runs fine on CPU) —
-`shopassist`'s own code actually defaults its env vars to the much
-heavier `llama3:8b-instruct` (~4.7GB, noticeably slower without a GPU).
-Pick one:
+The default is `llama3.2:3b` (~2GB, runs fine on CPU), and it already
+matches what every other project asks for — `shopassist-service`'s own
+`.env.example` and `docker-compose.yml`, and `shopassist-devops`'s
+`SHOPASSIST_MODEL`. Nothing to reconcile out of the box.
 
-- **Keep this project's lighter default** (recommended for a laptop):
-  after `docker compose up -d`, update `shopassist`'s `.env` to match —
-  ```env
-  OLLAMA_ROUTER_MODEL=llama3.2:3b-instruct
-  OLLAMA_AGENT_REASON_MODEL=llama3.2:3b-instruct
-  OLLAMA_AGENT_INTERPRET_MODEL=llama3.2:3b-instruct
-  OLLAMA_GENERATIVE_MODEL=llama3.2:3b-instruct
-  ```
-- **Match shopassist's current default instead:** change every value in
-  `config/generative.yaml` to `llama3:8b-instruct`, re-run
-  `docker compose up ollama-bootstrap`, and budget for a slower pull and
-  slower CPU inference (or bump `OLLAMA_MEMORY_LIMIT` in `.env` and give
-  it a GPU — see **Scaling to production**).
+**If you change it**, change it in both places or every LLM call fails
+against a model that was never pulled:
+
+1. this file (`config/generative.yaml`) — decides what actually gets
+   pulled, then re-run `docker compose up ollama-bootstrap`;
+2. `SHOPASSIST_MODEL` in `shopassist-devops/.env` — decides what
+   `shopassist-service` asks for.
+
+**Check the tag exists first.** Ollama tags are not guessable —
+`llama3.2:3b-instruct` and `llama3:8b-instruct` both look plausible and
+both 404, which surfaces only as a failed bootstrap job:
+
+```bash
+curl -so /dev/null -w '%{http_code}\n' \
+  https://registry.ollama.ai/v2/library/llama3.2/manifests/3b    # 200 = real
+```
+
+Or just browse [ollama.com/library](https://ollama.com/library).
+
+Stepping up to a bigger model (e.g. `llama3.1:8b`, ~4.7GB) means a slower
+pull and noticeably slower CPU inference — bump `OLLAMA_MEMORY_LIMIT` in
+`.env` and ideally give it a GPU first (see **Scaling to production**).
 
 Either way, `nomic-embed-text` for `embedding` is small (~274MB) and fine
 on any hardware — no reason to change it unless you need multilingual
@@ -329,7 +348,7 @@ What's the same and what isn't, moving from Ollama to this:
   (safetensors) checkpoints, not the GGUF tags `config/generative.yaml`
   pulls from the Ollama library today. Moving means picking an HF model
   repo (e.g. `meta-llama/Llama-3.2-3B-Instruct` instead of
-  `llama3.2:3b-instruct`) and, if quantizing, using AWQ/GPTQ/FP8 rather
+  `llama3.2:3b`) and, if quantizing, using AWQ/GPTQ/FP8 rather
   than GGUF's quantization levels.
 - **Embedding support isn't guaranteed at parity.** vLLM's embedding-model
   support is newer and narrower than its generation support — check the

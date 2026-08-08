@@ -45,6 +45,13 @@ services:
   ollama-bootstrap:
     build:
       context: ./generative
+    # Explicit image name, like every other built service across these
+    # projects. Without it Compose derives one from whichever project
+    # directory you happen to build from, so the same image was
+    # "shopassist-model-ollama-bootstrap" here and
+    # "shopassist-devops-ollama-bootstrap" when built via the platform -
+    # two names, one image, and neither matching the container_name below.
+    image: shopassist-ollama-bootstrap:latest
     container_name: shopassist-ollama-bootstrap
     depends_on:
       ollama:
@@ -67,6 +74,11 @@ services:
   classifier-bootstrap:
     build:
       context: ./classifier
+    # Same image as `classifier` below - identical build context, they
+    # differ only by `command:`. Naming both explicitly means one image is
+    # built once and reused, instead of Compose creating a second,
+    # byte-identical "<project>-classifier-bootstrap" image alongside it.
+    image: shopassist-classifier:latest
     container_name: shopassist-classifier-bootstrap
     environment:
       CLASSIFIERS_CONFIG: /app/config/classifiers.yaml
@@ -88,6 +100,7 @@ services:
   classifier:
     build:
       context: ./classifier
+    image: shopassist-classifier:latest
     container_name: shopassist-classifier
     restart: unless-stopped
     depends_on:

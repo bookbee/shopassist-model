@@ -3,15 +3,24 @@
 # Same status as Modelfile.router: not built by default, a starting point
 # for later. This is the role most likely to eventually need a real system
 # prompt baked in (tone, brand voice, refusal behavior) rather than living
-# entirely in application code — that's a reasonable next step once this
-# model is actually generating replies (see shopassist's README: today
-# call_generative() is still string templating, not an LLM call).
+# entirely in application code. shopassist-service's call_generative() is
+# a real LLM call today (its system prompt, tone calibration and topic
+# emphasis all live in services/llm_inference.py), so moving that prompt
+# in here is a genuine option rather than a hypothetical one - the
+# trade-off is that a baked-in prompt is versioned with the model instead
+# of with the application.
 #
 # Try it manually:
 #   ollama create shopassist-generative -f generative/Modelfile.generative
 #   ollama run shopassist-generative "..."
 
-FROM llama3.2:3b-instruct
+# FROM must name a tag that is actually present locally - `ollama create`
+# resolves it against the local model store, it does not pull. Keep it in
+# step with config/generative.yaml (llama3.2:3b), which is what
+# bootstrap.py pulls. It previously read llama3.2:3b-instruct, a tag that
+# does not exist in the Ollama registry at all, so both the manual command
+# above and optimize.py::build_custom_model() failed outright.
+FROM llama3.2:3b
 
 PARAMETER temperature 0.4
 PARAMETER num_ctx 4096
